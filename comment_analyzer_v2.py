@@ -13,30 +13,25 @@ import json
 import csv
 import logging
 from logging.handlers import TimedRotatingFileHandler
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Tuple
 from datetime import datetime
 import argparse
 import jieba
 import jieba.analyse
 
 
-def setup_logging(log_dir: str = "logs"):
+def setup_logging(log_dir: str = "logs") -> logging.Logger:
     """配置日志系统，按天滚动"""
-    # 创建日志目录
     os.makedirs(log_dir, exist_ok=True)
 
-    # 日志文件名按日期
     log_file = os.path.join(log_dir, "comment_analyzer.log")
 
-    # 创建 logger
-    logger = logging.getLogger("comment_analyzer")
-    logger.setLevel(logging.DEBUG)
+    logger_obj = logging.getLogger("comment_analyzer")
+    logger_obj.setLevel(logging.DEBUG)
 
-    # 避免重复添加 handler
-    if logger.handlers:
-        return logger
+    if logger_obj.handlers:
+        return logger_obj
 
-    # 文件处理器 - 按天轮换，保留30天
     file_handler = TimedRotatingFileHandler(
         log_file,
         when='midnight',
@@ -51,29 +46,24 @@ def setup_logging(log_dir: str = "logs"):
     )
     file_handler.setFormatter(file_formatter)
 
-    # 控制台处理器
     console_handler = logging.StreamHandler()
     console_handler.setLevel(logging.INFO)
-    console_formatter = logging.Formatter(
-        '%(levelname)s: %(message)s'
-    )
+    console_formatter = logging.Formatter('%(levelname)s: %(message)s')
     console_handler.setFormatter(console_formatter)
 
-    logger.addHandler(file_handler)
-    logger.addHandler(console_handler)
+    logger_obj.addHandler(file_handler)
+    logger_obj.addHandler(console_handler)
 
-    return logger
+    return logger_obj
 
 
-# 获取 logger 实例
 logger = setup_logging()
 
 
-# 停用词列表
 STOPWORDS = {
     '的', '了', '是', '在', '我', '有', '和', '就', '不', '人', '都', '一', '一个',
     '上', '也', '很', '到', '说', '要', '去', '你', '会', '着', '没有', '看', '好',
-    '自己', '���', '那', '有', '个', '里', '为', '什么', '他', '她', '它', '们',
+    '自己', '那', '有', '个', '里', '为', '什么', '他', '她', '它', '们',
     '这个', '那个', '这些', '那些', '这里', '那里', '怎么', '真的', '可以', '还是',
     '但是', '因为', '所以', '如果', '虽然', '而且', '或者', '然后', '已经', '一下',
     '一点', '比较', '非常', '特别', '真的', '觉得', '感觉', '知道', '一下', '一些',
@@ -86,20 +76,17 @@ class CommentAnalyzer:
     """评论分析器"""
 
     def __init__(self, base_url: str, api_key: str, model: str = "gemini-3-flash"):
-        """
-        初始化分析器
-
-        Args:
-            base_url: API基础URL
-            api_key: API密钥
-            model: 模型名称
-        """
         self.base_url = base_url
         self.api_key = api_key
         self.model = model
         self._init_client()
 
-    def _init_client(self):
+    @staticmethod
+    def _get_comment_preview(comment: str, max_length: int = 50) -> str:
+        """获取评论预览字符串"""
+        return comment[:max_length] + "..." if len(comment) > max_length else comment
+
+    def _init_client(self) -> None:
         """延迟导入openai库"""
         try:
             from openai import OpenAI
@@ -115,12 +102,8 @@ class CommentAnalyzer:
             print(f"警告: 初始化OpenAI客户端失败: {e}")
             self.use_openai = False
 
-    def _call_llm(self, prompt: str, temperature: float = 0.3, max_tokens: int = 200) -> tuple[str, bool]:
-        """
-        调用大模型
-        Returns:
-            (结果内容, 是否为认证错误)
-        """
+    def _call_llm(self, prompt: str, temperature: float = 0.3, max_tokens: int = 200) -> Tuple[str, bool]:
+        """调用大模型"""
         logger.debug(f"调用大模型, model={self.model}, temperature={temperature}, max_tokens={max_tokens}")
 
         if not self.use_openai:
@@ -130,9 +113,7 @@ class CommentAnalyzer:
         try:
             response = self.client.chat.completions.create(
                 model=self.model,
-                messages=[
-                    {"role": "user", "content": prompt}
-                ],
+                messages=[{"role": "user", "content": prompt}],
                 temperature=temperature,
                 max_tokens=max_tokens
             )
@@ -141,22 +122,31 @@ class CommentAnalyzer:
             return result, False
         except Exception as e:
             error_str = str(e)
-            # 检测是否是 403 认证错误
             if "403" in error_str or "PERMISSION_DENIED" in error_str or "VALIDATION_REQUIRED" in error_str:
                 logger.warning(f"API认证失败 (403): {e}")
                 return "", True
             logger.error(f"调用大模型出错: {e}")
             return "", False
 
-    def analyze_sentiment(self, comment: str) -> tuple[str, float]:
-        """
-        分析评论情感
-        Args:
-            comment: 评论内容
-        Returns:
-            (情感标签, 置信度) - 情感标签为"好评"、"差评"、"中性"或空字符串
-        """
-        comment_preview = comment[:50] + "..." if len(comment) > 50 else comment
+    @staticmethod
+    def _parse_sentiment_result(result: str) -> Tuple[str, float]:
+        """解析情感分析结果"""
+        if "好评" in result or "positive" in result.lower():
+            logger.info(f"情感分析结果: 好评 (原始返回: {result})")
+            return "好评", 0.8
+        elif "差评" in result or "negative" in result.lower():
+            logger.info(f"情感分析结果: 差评 (原始返回: {result})")
+            return "差评", 0.8
+        elif "中性" in result or "neutral" in result.lower():
+            logger.info(f"情感分析结果: 中性 (原始返回: {result})")
+            return "中性", 0.6
+        else:
+            logger.warning(f"情感分析无法判断,默认为中性 (原始返回: {result})")
+            return "中性", 0.5
+
+    def analyze_sentiment(self, comment: str) -> Tuple[str, float]:
+        """分析评论情感"""
+        comment_preview = self._get_comment_preview(comment)
         logger.debug(f"开始分析情感, 评论内容: {comment_preview}")
 
         prompt = f"""你是一个评论情感分析专家。请判断以下评论的情感倾向。
@@ -172,99 +162,74 @@ class CommentAnalyzer:
 
         result, is_auth_error = self._call_llm(prompt, temperature=0.1, max_tokens=50)
 
-        # 如果是认证错误（403），返回空字符串表示 null
         if is_auth_error and not result:
             logger.warning("情感分析失败: API认证错误(403)")
             return "", 0.0
 
-        # 如果没有结果但不是认证错误，返回中性
         if not result:
             logger.warning("情感分析失败: 无返回结果,默认为中性")
             return "中性", 0.5
 
-        # 解析结果
-        if "好评" in result or "positive" in result.lower():
-            logger.info(f"情感分析结果: 好评 (原始返回: {result})")
-            return "好评", 0.8
-        elif "差评" in result or "negative" in result.lower():
-            logger.info(f"情感分析结果: 差评 (原始返回: {result})")
-            return "差评", 0.8
-        elif "中性" in result or "neutral" in result.lower():
-            logger.info(f"情感分析结果: 中性 (原始返回: {result})")
-            return "中性", 0.6
-        else:
-            # 无法判断则返回中性
-            logger.warning(f"情感分析无法判断,默认为中性 (原始返回: {result})")
-            return "中性", 0.5
+        return self._parse_sentiment_result(result)
+
+    @staticmethod
+    def _is_valid_word(word: str, stopwords: set, existing_words: Optional[list] = None) -> bool:
+        """检查单词是否符合过滤条件"""
+        existing_words = existing_words or []
+        return (
+            word not in stopwords and
+            word not in existing_words and
+            len(word) >= 2 and
+            not word.isdigit() and
+            word.isalpha() and
+            any('\u4e00' <= char <= '\u9fff' for char in word)
+        )
+
+    def _extract_tfidf_keywords(self, comment: str, top_k: int) -> list[str]:
+        """使用TF-IDF提取关键词"""
+        keywords = jieba.analyse.extract_tags(
+            comment,
+            topK=top_k * 3,
+            withWeight=False
+        )
+
+        filtered_keywords = []
+        for word in keywords:
+            word = word.strip()
+            if self._is_valid_word(word, STOPWORDS, filtered_keywords):
+                filtered_keywords.append(word)
+                if len(filtered_keywords) >= top_k:
+                    break
+        return filtered_keywords
+
+    def _supplement_with_cut_keywords(
+        self, comment: str, top_k: int, filtered_keywords: list[str]
+    ) -> list[str]:
+        """使用jieba.cut补充关键词"""
+        if len(filtered_keywords) >= top_k:
+            return filtered_keywords
+
+        words = jieba.cut(comment)
+        for word in words:
+            word = word.strip()
+            if self._is_valid_word(word, STOPWORDS, filtered_keywords):
+                filtered_keywords.append(word)
+                if len(filtered_keywords) >= top_k:
+                    break
+        return filtered_keywords
 
     def extract_keywords(self, comment: str, top_k: int = 5) -> str:
-        """
-        提取评论关键词（使用jieba分词）
-
-        Args:
-            comment: 评论内容
-            top_k: 返回前k个关键词
-
-        Returns:
-            关键词字符串（逗号分隔）
-        """
-        comment_preview = comment[:50] + "..." if len(comment) > 50 else comment
+        """提取评论关键词（使用jieba分词）"""
+        comment_preview = self._get_comment_preview(comment)
         logger.debug(f"开始提取关键词, 评论内容: {comment_preview}, topK={top_k}")
 
         try:
-            # 使用jieba进行分词，同时过滤停用词
-            # 使用TF-IDF算法提取关键词
-            # 注意: allowPOS参数在某些jieba版本中不支持，这里不使用
-            keywords = jieba.analyse.extract_tags(
-                comment,
-                topK=top_k * 3,  # 提取更多候选词
-                withWeight=False
-            )
-
-            # 过滤停用词和单字词
-            filtered_keywords = []
-            for word in keywords:
-                word = word.strip()
-
-                # 严格的过滤条件：
-                # 1. 不在停用词列表
-                # 2. 长度至少为2个字符（必须是词，不能是单字）
-                # 3. 不是纯数字
-                # 4. 过滤掉包含特殊符号的词（只保留中文、英文、数字）
-                # 5. 必须包含至少一个汉字
-                if (word not in STOPWORDS and
-                    len(word) >= 2 and
-                    not word.isdigit() and
-                    word.isalpha() and  # 确保是纯字母（包括中文）
-                    any('\u4e00' <= char <= '\u9fff' for char in word)):  # 至少包含一个汉字
-                    filtered_keywords.append(word)
-
-                # 达到所需数量后停止
-                if len(filtered_keywords) >= top_k:
-                    break
-
-            # 如果TF-IDF没有提取到足够的词，使用简单的分词补充
-            if len(filtered_keywords) < top_k:
-                words = jieba.cut(comment)
-                for word in words:
-                    word = word.strip()
-
-                    # 同样的严格过滤条件
-                    if (word not in STOPWORDS and
-                        word not in filtered_keywords and
-                        len(word) >= 2 and
-                        not word.isdigit() and
-                        word.isalpha() and
-                        any('\u4e00' <= char <= '\u9fff' for char in word)):
-                        filtered_keywords.append(word)
-
-                        if len(filtered_keywords) >= top_k:
-                            break
+            filtered_keywords = self._extract_tfidf_keywords(comment, top_k)
+            filtered_keywords = self._supplement_with_cut_keywords(comment, top_k, filtered_keywords)
 
             result = ",".join(filtered_keywords) if filtered_keywords else ""
-            logger.debug(f"关键词���取结果: {result}")
+            logger.debug(f"关键词提取结果: {result}")
             return result
-
         except Exception as e:
             logger.error(f"关键词提取出错: {e}")
             return ""
@@ -294,7 +259,6 @@ class DataLoader:
         try:
             with open(file_path, 'r', encoding='utf-8') as f:
                 data = json.load(f)
-                # 如果是字典，检查是否有数据键
                 if isinstance(data, dict):
                     if 'data' in data:
                         data = data['data']
@@ -328,17 +292,13 @@ class ResultExporter:
     """结果导出器 - 保留原始字段并新增分析字段"""
 
     @staticmethod
-    def export_to_csv(analyzed_data: List[Dict[str, Any]], output_path: str):
-        """
-        导出分析结果到CSV
-        保留所有原始字段，新增sentiment和keywords字段
-        """
+    def export_to_csv(analyzed_data: List[Dict[str, Any]], output_path: str) -> None:
+        """导出分析结果到CSV"""
         if not analyzed_data:
             logger.warning("没有数据可导出")
             return
 
         try:
-            # 获取所有字段名（原始字段 + 新增字段）
             fieldnames = list(analyzed_data[0].keys())
 
             with open(output_path, 'w', encoding='utf-8-sig', newline='') as f:
@@ -353,7 +313,7 @@ class ResultExporter:
             print(f"导出CSV失败: {e}")
 
     @staticmethod
-    def export_to_json(analyzed_data: List[Dict[str, Any]], output_path: str):
+    def export_to_json(analyzed_data: List[Dict[str, Any]], output_path: str) -> None:
         """导出分析结果到JSON"""
         if not analyzed_data:
             logger.warning("没有数据可导出")
@@ -369,7 +329,7 @@ class ResultExporter:
             print(f"导出JSON失败: {e}")
 
     @staticmethod
-    def print_summary(analyzed_data: List[Dict[str, Any]], enable_sentiment: bool = True):
+    def print_summary(analyzed_data: List[Dict[str, Any]], enable_sentiment: bool = True) -> None:
         """打印分析摘要"""
         if not analyzed_data:
             print("没有分析结果")
@@ -378,9 +338,9 @@ class ResultExporter:
         total = len(analyzed_data)
         has_keywords = sum(1 for item in analyzed_data if item.get('keywords'))
 
-        print("\n" + "="*50)
+        print("\n" + "=" * 50)
         print("分析结果摘要")
-        print("="*50)
+        print("=" * 50)
         print(f"总数据数: {total}")
 
         if enable_sentiment:
@@ -388,16 +348,144 @@ class ResultExporter:
             negative = sum(1 for item in analyzed_data if item.get('sentiment') == '差评')
             neutral = sum(1 for item in analyzed_data if item.get('sentiment') == '中性')
             null_sentiment = sum(1 for item in analyzed_data if item.get('sentiment') == '' or item.get('sentiment') is None)
-            print(f"好评数: {positive} ({positive/total*100:.1f}%)")
-            print(f"差评数: {negative} ({negative/total*100:.1f}%)")
-            print(f"中性数: {neutral} ({neutral/total*100:.1f}%)")
-            print(f"未分析(API错误): {null_sentiment} ({null_sentiment/total*100:.1f}%)")
+            print(f"好评数: {positive} ({positive / total * 100:.1f}%)")
+            print(f"差评数: {negative} ({negative / total * 100:.1f}%)")
+            print(f"中性数: {neutral} ({neutral / total * 100:.1f}%)")
+            print(f"未分析(API错误): {null_sentiment} ({null_sentiment / total * 100:.1f}%)")
 
-        print(f"提取到关键词: {has_keywords} ({has_keywords/total*100:.1f}%)")
-        print("="*50 + "\n")
+        print(f"提取到关键词: {has_keywords} ({has_keywords / total * 100:.1f}%)")
+        print("=" * 50 + "\n")
 
 
-def main():
+class AnalysisOrchestrator:
+    """分析编排器 - 协调整个分析流程"""
+
+    def __init__(self, analyzer: CommentAnalyzer):
+        self.analyzer = analyzer
+        self.success_count = 0
+        self.fail_count = 0
+        self.skip_count = 0
+
+    @staticmethod
+    def _is_empty_comment(comment_content: str) -> bool:
+        """检查是否为空评论"""
+        return not comment_content or comment_content == 'nan' or comment_content == 'None'
+
+    @staticmethod
+    def _resolve_input_file(args_input: Optional[str]) -> Optional[str]:
+        """解析输入文件路径"""
+        if args_input:
+            return args_input
+
+        data_dir = "data"
+        if not os.path.exists(data_dir):
+            print("错误: data目录不存在")
+            return None
+
+        csv_files = [f for f in os.listdir(data_dir) if f.endswith('.csv')]
+        json_files = [f for f in os.listdir(data_dir) if f.endswith('.json')]
+
+        if csv_files:
+            input_path = os.path.join(data_dir, csv_files[0])
+            print(f"使用输入文件: {input_path}")
+            return input_path
+        elif json_files:
+            input_path = os.path.join(data_dir, json_files[0])
+            print(f"使用输入文件: {input_path}")
+            return input_path
+        else:
+            print("错误: data目录下没有找到CSV或JSON文件")
+            return None
+
+    @staticmethod
+    def _resolve_output_path(args_output: Optional[str], input_path: str, output_format: str) -> str:
+        """解析输出文件路径"""
+        if args_output:
+            return args_output
+
+        base_name = os.path.splitext(os.path.basename(input_path))[0]
+        return f"output/{base_name}_analyzed.{output_format}"
+
+    @staticmethod
+    def _print_config_info(input_path: str, output_path: str, output_format: str,
+                          enable_sentiment: bool, model: str) -> None:
+        """打印配置信息"""
+        print("=" * 50)
+        print("用户评论分析系统 - 保留原始字段版本")
+        print("=" * 50)
+        print(f"输入文件: {input_path}")
+        print(f"输出文件: {output_path}")
+        print(f"输出格式: {output_format}")
+        print(f"情感分析: {'启用' if enable_sentiment else '禁用'}")
+        if enable_sentiment:
+            print(f"使用模型: {model}")
+        print("=" * 50 + "\n")
+
+    def _analyze_single_comment(
+        self, original_data: Dict[str, Any], index: int, total: int, enable_sentiment: bool
+    ) -> Dict[str, Any]:
+        """分析单条评论"""
+        result_data = original_data.copy()
+
+        comment_id = result_data.get('comment_id', 'N/A')
+        comment_content = str(result_data.get('comment_content', '')).strip()
+
+        logger.info(f"[{index}/{total}] 正在分析评论ID: {comment_id}")
+        print(f"[{index}/{total}] 正在分析评论ID: {comment_id}")
+
+        if self._is_empty_comment(comment_content):
+            result_data['sentiment'] = '空评论'
+            result_data['keywords'] = ''
+            self.skip_count += 1
+            logger.debug(f"跳过空评论: comment_id={comment_id}")
+            print(f"  [-] 跳过（空评论）")
+        else:
+            try:
+                if enable_sentiment:
+                    sentiment, _ = self.analyzer.analyze_sentiment(comment_content)
+                    result_data['sentiment'] = sentiment
+                else:
+                    result_data['sentiment'] = ''
+
+                keywords = self.analyzer.extract_keywords(comment_content)
+                result_data['keywords'] = keywords
+
+                self.success_count += 1
+                if enable_sentiment:
+                    sentiment_display = sentiment if sentiment else "未分析(API错误)"
+                    print(f"  [OK] 情感: {sentiment_display}, 关键词: {keywords}")
+                else:
+                    print(f"  [OK] 关键词: {keywords}")
+            except Exception as e:
+                self.fail_count += 1
+                result_data['sentiment'] = '分析失败'
+                result_data['keywords'] = ''
+                logger.error(f"分析失败: comment_id={comment_id}, error={e}")
+                print(f"  [ERROR] 分析失败: {e}")
+
+        return result_data
+
+    def process_comments(
+        self, data: List[Dict[str, Any]], enable_sentiment: bool
+    ) -> List[Dict[str, Any]]:
+        """处理所有评论"""
+        analyzed_data = []
+
+        for i, original_data in enumerate(data, 1):
+            result_data = self._analyze_single_comment(
+                original_data, i, len(data), enable_sentiment
+            )
+            analyzed_data.append(result_data)
+
+        return analyzed_data
+
+    def print_processing_summary(self, total_count: int) -> None:
+        """打印处理完成摘要"""
+        logger.info(f"处理完成: 成功 {self.success_count} 条, 失败 {self.fail_count} 条, 跳过 {self.skip_count} 条")
+        print(f"\n处理完成: 成功 {self.success_count} 条, 失败 {self.fail_count} 条, 跳过 {self.skip_count} 条")
+
+
+def main() -> None:
     """主函数"""
     parser = argparse.ArgumentParser(description='用户评论分析系统 - 保留原始字段版本')
     parser.add_argument('--input', '-i', type=str, help='输入文件路径（CSV或JSON）')
@@ -406,144 +494,55 @@ def main():
                         help='输出格式（csv或json）')
     parser.add_argument('--limit', '-l', type=int, help='限制分析的评论数量')
     parser.add_argument('--sentiment', '-s', action='store_true', default=False,
-                        help='是否进行��感分析（需要API）')
+                        help='是否进行情感分析（需要API）')
 
     args = parser.parse_args()
 
-    # 大模型配置
     BASE_URL = "http://127.0.0.1:8045/v1"
     API_KEY = "sk-3408722146534b93a631e9512decd04d"
     MODEL = "gemini-3-flash"
 
-    # 如果没有指定输入文件，使用data目录下的文件
-    if not args.input:
-        data_dir = "data"
-        if not os.path.exists(data_dir):
-            print("错误: data目录不存在")
-            return
+    orchestrator = AnalysisOrchestrator(None)
 
-        csv_files = [f for f in os.listdir(data_dir) if f.endswith('.csv')]
-        json_files = [f for f in os.listdir(data_dir) if f.endswith('.json')]
+    input_path = orchestrator._resolve_input_file(args.input)
+    if not input_path:
+        return
 
-        if csv_files:
-            args.input = os.path.join(data_dir, csv_files[0])
-            print(f"使用输入文件: {args.input}")
-        elif json_files:
-            args.input = os.path.join(data_dir, json_files[0])
-            print(f"使用输入文件: {args.input}")
-        else:
-            print("错误: data目录下没有找到CSV或JSON文件")
-            return
+    output_path = orchestrator._resolve_output_path(args.output, input_path, args.format)
+    os.makedirs(os.path.dirname(output_path), exist_ok=True)
 
-    # 如果没有指定输出文件，自动生成
-    if not args.output:
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        ext = args.format
-        # 在原文件名后添加 _analyzed
-        base_name = os.path.splitext(os.path.basename(args.input))[0]
-        args.output = f"output/{base_name}_analyzed.{ext}"
+    orchestrator._print_config_info(
+        input_path, output_path, args.format, args.sentiment, MODEL
+    )
 
-    # 确保输出目录存在
-    os.makedirs(os.path.dirname(args.output), exist_ok=True)
-
-    print("="*50)
-    print("用户评论分析系统 - 保留原始字段版本")
-    print("="*50)
-    print(f"输入文件: {args.input}")
-    print(f"输出文件: {args.output}")
-    print(f"输出格式: {args.format}")
-    print(f"情感分析: {'启用' if args.sentiment else '禁用'}")
-    if args.sentiment:
-        print(f"使用模型: {MODEL}")
-    print("="*50 + "\n")
-
-    # 加载数据
     print("正在加载数据...")
-    data = DataLoader.load_file(args.input)
+    data = DataLoader.load_file(input_path)
 
     if not data:
         print("错误: 无法加载数据或数据为空")
         return
 
-    # 限制处理数量
     if args.limit:
         data = data[:args.limit]
         print(f"限制处理数量为: {args.limit}")
 
-    # 初始化分析器
-    analyzer = CommentAnalyzer(
-        base_url=BASE_URL,
-        api_key=API_KEY,
-        model=MODEL
-    )
+    analyzer = CommentAnalyzer(base_url=BASE_URL, api_key=API_KEY, model=MODEL)
+    orchestrator.analyzer = analyzer
 
-    # 分析评论（保留原始数据，只新增字段）
     logger.info(f"开始分析 {len(data)} 条数据")
     print(f"\n开始分析 {len(data)} 条数据...\n")
-    analyzed_data = []
-    success_count = 0
-    fail_count = 0
-    skip_count = 0
 
-    for i, original_data in enumerate(data, 1):
-        # 复制原始数据
-        result_data = original_data.copy()
+    analyzed_data = orchestrator.process_comments(data, args.sentiment)
 
-        comment_id = result_data.get('comment_id', 'N/A')
-        comment_content = str(result_data.get('comment_content', '')).strip()
-
-        logger.info(f"[{i}/{len(data)}] 正在分析评论ID: {comment_id}")
-        print(f"[{i}/{len(data)}] 正在分析评论ID: {comment_id}")
-
-        # 跳过空评论
-        if not comment_content or comment_content == 'nan' or comment_content == 'None':
-            result_data['sentiment'] = '空评论'
-            result_data['keywords'] = ''
-            skip_count += 1
-            logger.debug(f"跳过空评论: comment_id={comment_id}")
-            print(f"  [-] 跳过（空评论）")
-        else:
-            try:
-                # 情感分析（可选）
-                if args.sentiment:
-                    sentiment, confidence = analyzer.analyze_sentiment(comment_content)
-                    result_data['sentiment'] = sentiment
-                else:
-                    result_data['sentiment'] = ''
-
-                # 关键词提取
-                keywords = analyzer.extract_keywords(comment_content)
-                result_data['keywords'] = keywords
-
-                success_count += 1
-                if args.sentiment:
-                    logger.debug(f"分析成功: comment_id={comment_id}, sentiment={sentiment}, keywords={keywords}")
-                    sentiment_display = sentiment if sentiment else "未分析(API错误)"
-                    print(f"  [OK] 情感: {sentiment_display}, 关键词: {keywords}")
-                else:
-                    logger.debug(f"分析成功: comment_id={comment_id}, keywords={keywords}")
-                    print(f"  [OK] 关键词: {keywords}")
-            except Exception as e:
-                fail_count += 1
-                result_data['sentiment'] = '分析失败'
-                result_data['keywords'] = ''
-                logger.error(f"分析失败: comment_id={comment_id}, error={e}")
-                print(f"  [ERROR] 分析失败: {e}")
-
-        analyzed_data.append(result_data)
-
-    # 导出结果
-    logger.info(f"处理完成: 成功 {success_count} 条, 失败 {fail_count} 条, 跳过 {skip_count} 条")
-    print(f"\n处理完成: 成功 {success_count} 条, 失败 {fail_count} 条, 跳过 {skip_count} 条")
+    orchestrator.print_processing_summary(len(analyzed_data))
     print(f"输出数据: {len(analyzed_data)} 条（保留所有原始数据）")
     print("正在导出结果...")
 
     if args.format == 'csv':
-        ResultExporter.export_to_csv(analyzed_data, args.output)
+        ResultExporter.export_to_csv(analyzed_data, output_path)
     else:
-        ResultExporter.export_to_json(analyzed_data, args.output)
+        ResultExporter.export_to_json(analyzed_data, output_path)
 
-    # 打印摘要
     ResultExporter.print_summary(analyzed_data, enable_sentiment=args.sentiment)
 
     logger.info("分析完成！")
