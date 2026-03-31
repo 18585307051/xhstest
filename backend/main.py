@@ -2,12 +2,16 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pathlib import Path
 from config import settings
-from routers import auth
+from routers import auth, tasks, upload
+from routers import settings as settings_router
 
 app = FastAPI(title="评论分析系统", version="1.0.0")
 
-# 包含认证路由
+# 包含路由
 app.include_router(auth.router)
+app.include_router(tasks.router)
+app.include_router(upload.router)
+app.include_router(settings_router.router)
 
 # 启动时创建上传目录
 @app.on_event("startup")

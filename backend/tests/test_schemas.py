@@ -77,11 +77,11 @@ def test_comment_response():
         task_id=1,
         comment_id="comment-123",
         comment_content="这是一条测试评论",
-        sentiment="好评"
+        sentiment="positive"
     )
     assert comment.id == 1
     assert comment.comment_content == "这是一条测试评论"
-    assert comment.sentiment == "好评"
+    assert comment.sentiment == "positive"
 
 def test_keywords_response():
     """测试关键词响应模式"""

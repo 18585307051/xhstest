@@ -1,0 +1,145 @@
+<template>
+  <div class="settings-page">
+    <h2>系统设置</h2>
+
+    <el-card class="settings-card">
+      <el-form ref="formRef" :model="form" label-width="120px" label-position="left">
+        <el-divider content-position="left">
+          <el-icon><Setting /></el-icon>
+          LLM 配置
+        </el-divider>
+
+        <el-form-item label="模型名称" prop="llm_model">
+          <el-select v-model="form.llm_model" placeholder="请选择模型" style="width: 100%">
+            <el-option label="GPT-3.5 Turbo" value="gpt-3.5-turbo" />
+            <el-option label="GPT-4" value="gpt-4" />
+            <el-option label="GPT-4 Turbo" value="gpt-4-turbo" />
+            <el-option label="Claude 3 Sonnet" value="claude-3-sonnet" />
+            <el-option label="Claude 3 Opus" value="claude-3-opus" />
+            <el-option label="通义千问" value="qwen-turbo" />
+            <el-option label="文心一言" value="ernie-bot" />
+            <el-option label="自定义" value="custom" />
+          </el-select>
+        </el-form-item>
+
+        <el-form-item label="API 地址" prop="llm_base_url">
+          <el-input v-model="form.llm_base_url" placeholder="请输入 LLM API 基础 URL" clearable />
+          <div class="form-tip">例如: https://api.openai.com/v1 或 https://dashscope.aliyuncs.com/compatible-mode/v1</div>
+        </el-form-item>
+
+        <el-form-item label="API 密钥" prop="llm_api_key">
+          <el-input v-model="form.llm_api_key" type="password" placeholder="请输入 API 密钥" show-password clearable />
+        </el-form-item>
+
+        <el-form-item>
+          <el-button type="primary" :loading="testing" @click="handleTestConnection">
+            <el-icon><Connection /></el-icon>
+            测试连接
+          </el-button>
+        </el-form-item>
+
+        <el-divider content-position="left">
+          <el-icon><Setting /></el-icon>
+          分析配置
+        </el-divider>
+
+        <el-form-item label="启用情感分析" prop="enable_sentiment">
+          <el-switch v-model="form.enable_sentiment" active-text="启用" inactive-text="禁用" />
+          <div class="form-tip">启用后将使用 LLM 对评论进行情感分析（好评/差评/中性）</div>
+        </el-form-item>
+
+        <el-form-item>
+          <el-button type="primary" :loading="saving" @click="handleSave">
+            <el-icon><Check /></el-icon>
+            保存设置
+          </el-button>
+          <el-button @click="handleReset">重置</el-button>
+        </el-form-item>
+      </el-form>
+    </el-card>
+
+    <el-card class="user-card">
+      <template #header><span>用户信息</span></template>
+      <el-descriptions :column="2" border>
+        <el-descriptions-item label="用户名">{{ userStore.userInfo?.username }}</el-descriptions-item>
+        <el-descriptions-item label="邮箱">{{ userStore.userInfo?.email || '未设置' }}</el-descriptions-item>
+        <el-descriptions-item label="注册时间">{{ formatDate(userStore.userInfo?.created_at) }}</el-descriptions-item>
+        <el-descriptions-item label="用户ID">{{ userStore.userInfo?.id }}</el-descriptions-item>
+      </el-descriptions>
+    </el-card>
+  </div>
+</template>
+
+<script setup>
+import { ref, reactive, onMounted } from 'vue'
+import { useUserStore } from '@/stores/user'
+import { Setting, Connection, Check } from '@element-plus/icons-vue'
+import { ElMessage } from 'element-plus'
+import { settingsApi } from '@/api/settings'
+
+const userStore = useUserStore()
+const formRef = ref()
+const testing = ref(false)
+const saving = ref(false)
+
+const form = reactive({
+  llm_model: 'gpt-3.5-turbo',
+  llm_base_url: 'https://api.openai.com/v1',
+  llm_api_key: '',
+  enable_sentiment: true
+})
+
+async function handleTestConnection() {
+  testing.value = true
+  try {
+    await settingsApi.testLLM()
+    ElMessage.success('连接测试成功')
+  } catch (error) {
+    ElMessage.error('连接测试失败')
+  } finally {
+    testing.value = false
+  }
+}
+
+async function handleSave() {
+  saving.value = true
+  try {
+    await settingsApi.update(form)
+    ElMessage.success('设置保存成功')
+  } catch (error) {
+    ElMessage.error('保存失败')
+  } finally {
+    saving.value = false
+  }
+}
+
+function handleReset() {
+  fetchSettings()
+}
+
+function formatDate(dateStr) {
+  if (!dateStr) return '-'
+  const date = new Date(dateStr)
+  return date.toLocaleString('zh-CN')
+}
+
+async function fetchSettings() {
+  try {
+    const data = await settingsApi.get()
+    Object.assign(form, data)
+  } catch (error) {
+    console.error('获取设置失败', error)
+  }
+}
+
+onMounted(() => {
+  fetchSettings()
+})
+</script>
+
+<style scoped>
+.settings-page { padding: 20px; max-width: 800px; }
+.settings-page h2 { margin-bottom: 20px; }
+.settings-card, .user-card { margin-bottom: 20px; }
+.form-tip { font-size: 12px; color: #909399; margin-top: 4px; }
+</style>

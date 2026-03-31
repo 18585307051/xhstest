@@ -8,6 +8,14 @@ def db_session():
     """每个测试前清理数据库，测试后回滚"""
     init_db()
     db = SessionLocal()
+
+    # 清理所有测试数据
+    db.query(Comment).delete()
+    db.query(Task).delete()
+    db.query(User).delete()
+    db.query(UserSettings).delete()
+    db.commit()
+
     yield db
     db.rollback()
     db.close()

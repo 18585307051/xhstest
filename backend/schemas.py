@@ -4,7 +4,7 @@ Pydantic模式定义
 """
 from typing import Optional, List, Literal
 from datetime import datetime
-from pydantic import BaseModel, Field, ConfigDict, EmailStr
+from pydantic import BaseModel, Field, ConfigDict, EmailStr, field_validator
 
 
 # ==================== 用户相关 ====================
@@ -13,6 +13,13 @@ class UserCreate(BaseModel):
     username: str = Field(..., min_length=3, max_length=50, description="用户名")
     password: str = Field(..., min_length=6, max_length=100, description="密码")
     email: Optional[EmailStr] = Field(None, description="邮箱")
+
+    @field_validator('email', mode='before')
+    @classmethod
+    def empty_string_to_none(cls, v):
+        if v == "" or v is None:
+            return None
+        return v
 
 
 class UserResponse(BaseModel):
