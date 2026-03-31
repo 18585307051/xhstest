@@ -1,8 +1,14 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from config import settings
+from pathlib import Path
+from .config import settings
 
 app = FastAPI(title="评论分析系统", version="1.0.0")
+
+# 启动时创建上传目录
+@app.on_event("startup")
+async def startup_event():
+    settings.upload_dir.mkdir(parents=True, exist_ok=True)
 
 # CORS中间件配置
 app.add_middleware(
