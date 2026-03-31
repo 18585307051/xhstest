@@ -1,6 +1,23 @@
 import pytest
-from database import engine, init_db
+from database import engine, init_db, SessionLocal
 from models import User, Task, Comment, UserSettings
+
+
+@pytest.fixture(scope="function")
+def db_session():
+    """每个测试前清理数据库，测试后回滚"""
+    init_db()
+    db = SessionLocal()
+    yield db
+    db.rollback()
+    db.close()
+
+
+@pytest.fixture(scope="function")
+def clean_db():
+    """每个测试前重新初始化数据库"""
+    init_db()
+
 
 def test_database_connection():
     """测试数据库连接"""
@@ -9,9 +26,9 @@ def test_database_connection():
         result = conn.execute(text("SELECT 1"))
         assert result.fetchone()[0] == 1
 
-def test_init_db():
+
+def test_init_db(clean_db):
     """测试数据库初始化"""
-    init_db()
     from sqlalchemy import inspect
     inspector = inspect(engine)
     tables = inspector.get_table_names()
@@ -20,38 +37,28 @@ def test_init_db():
     assert "comments" in tables
     assert "user_settings" in tables
 
-def test_user_model():
-    """测试User模型"""
-    init_db()
-    from database import SessionLocal
-    db = SessionLocal()
 
+def test_user_model(db_session):
+    """测试User模型"""
     user = User(
         username="testuser",
         password_hash="hashed_password",
         email="test@example.com"
     )
-    db.add(user)
-    db.commit()
-    db.refresh(user)
+    db_session.add(user)
+    db_session.commit()
+    db_session.refresh(user)
 
     assert user.id is not None
     assert user.username == "testuser"
 
-    db.delete(user)
-    db.commit()
-    db.close()
 
-def test_task_model():
+def test_task_model(db_session):
     """测试Task模型"""
-    init_db()
-    from database import SessionLocal
-    db = SessionLocal()
-
     user = User(username="testuser2", password_hash="hash")
-    db.add(user)
-    db.commit()
-    db.refresh(user)
+    db_session.add(user)
+    db_session.commit()
+    db_session.refresh(user)
 
     task = Task(
         user_id=user.id,
@@ -59,14 +66,43 @@ def test_task_model():
         search_session_id="test-session-123",
         status="pending"
     )
-    db.add(task)
-    db.commit()
-    db.refresh(task)
+    db_session.add(task)
+    db_session.commit()
+    db_session.refresh(task)
 
     assert task.id is not None
     assert task.task_name == "测试关键词"
     assert task.status == "pending"
 
-    db.delete(user)  # 级联删除
-    db.commit()
-    db.close()
+
+def test_cascade_delete_user_deletes_tasks(db_session):
+    """测试级联删除：删除用户时，相关任务也被删除"""
+    user = User(username="cascade_user", password_hash="hash")
+    db_session.add(user)
+    db_session.commit()
+    db_session.refresh(user)
+
+    task = Task(
+        user_id=user.id,
+        task_name="测试级联",
+        search_session_id="cascade-session",
+        status="pending"
+    )
+    db_session.add(task)
+    db_session.commit()
+    db_session.refresh(task)
+
+    task_id = task.id
+    user_id = user.id
+
+    # 删除用户，应该级联删除任务
+    db_session.delete(user)
+    db_session.commit()
+
+    # 验证用户已删除
+    deleted_user = db_session.query(User).filter(User.id == user_id).first()
+    assert deleted_user is None, "User should be deleted"
+
+    # 验证任务也被级联删除
+    deleted_task = db_session.query(Task).filter(Task.id == task_id).first()
+    assert deleted_task is None, "Task should be cascade deleted"
