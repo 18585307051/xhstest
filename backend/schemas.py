@@ -91,17 +91,42 @@ class CommentResponse(BaseModel):
 
     id: int
     task_id: int
+
+    # 笔记字段
     note_id: Optional[str] = None
+    note_type: Optional[str] = None
     note_title: Optional[str] = None
     note_desc: Optional[str] = None
+    note_video_url: Optional[str] = None
+    note_time: Optional[datetime] = None
+    note_user_id: Optional[str] = None
+    note_nickname: Optional[str] = None
+    note_avatar: Optional[str] = None
     note_liked_count: Optional[int] = None
     note_collected_count: Optional[int] = None
-    comment_id: str
-    comment_content: str
+    note_comment_count: Optional[int] = None
+    note_share_count: Optional[int] = None
+    note_ip_location: Optional[str] = None
+    note_image_list: Optional[str] = None
+    note_tag_list: Optional[str] = None
+    note_url: Optional[str] = None
+    note_source_keyword: Optional[str] = None
+    search_session_id: Optional[str] = None
+
+    # 评论字段
+    comment_id: Optional[str] = None
+    comment_content: Optional[str] = None
+    comment_create_time: Optional[datetime] = None
+    comment_ip_location: Optional[str] = None
     comment_user_id: Optional[str] = None
     comment_nickname: Optional[str] = None
-    comment_create_time: Optional[datetime] = None
+    comment_avatar: Optional[str] = None
+    comment_sub_comment_count: Optional[int] = None
+    comment_pictures: Optional[str] = None
+    comment_parent_comment_id: Optional[str] = None
     comment_like_count: Optional[int] = None
+
+    # 分析结果
     sentiment: Optional[Literal["positive", "negative", "neutral"]] = None
     keywords: Optional[str] = None
     created_at: Optional[datetime] = None

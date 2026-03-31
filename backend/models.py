@@ -49,18 +49,43 @@ class Comment(Base):
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     task_id = Column(Integer, ForeignKey("tasks.id", ondelete="CASCADE"), nullable=False)
+
+    # 笔记字段
     note_id = Column(String(50))
+    note_type = Column(String(20))
     note_title = Column(String(500))
     note_desc = Column(Text)
+    note_video_url = Column(String(500))
+    note_time = Column(DateTime)
+    note_user_id = Column(String(50))
+    note_nickname = Column(String(100))
+    note_avatar = Column(String(500))
     note_liked_count = Column(Integer)
     note_collected_count = Column(Integer)
-    comment_id = Column(String(50), unique=True)
+    note_comment_count = Column(Integer)
+    note_share_count = Column(Integer)
+    note_ip_location = Column(String(100))
+    note_image_list = Column(Text)  # JSON数组字符串
+    note_tag_list = Column(Text)  # JSON数组字符串
+    note_url = Column(String(500))
+    note_source_keyword = Column(String(100))  # 搜索来源关键词
+    search_session_id = Column(String(100))  # 搜索会话ID
+
+    # 评论字段
+    comment_id = Column(String(50))  # 移除unique约束，允许重复
     comment_content = Column(Text, nullable=False)
+    comment_create_time = Column(DateTime)
+    comment_ip_location = Column(String(100))
     comment_user_id = Column(String(50))
     comment_nickname = Column(String(100))
-    comment_create_time = Column(DateTime)
-    comment_like_count = Column(Integer)
-    sentiment = Column(String(10))  # 好评/差评/中性/空
+    comment_avatar = Column(String(500))
+    comment_sub_comment_count = Column(Integer)
+    comment_pictures = Column(Text)  # JSON数组字符串
+    comment_parent_comment_id = Column(String(50))
+    comment_like_count = Column(Integer, default=0)
+
+    # 分析结果
+    sentiment = Column(String(10))  # positive/negative/neutral
     keywords = Column(Text)  # 逗号分隔的关键词
     created_at = Column(DateTime, server_default=func.now())
 
@@ -70,6 +95,7 @@ class Comment(Base):
     __table_args__ = (
         Index('ix_comments_task_id', 'task_id'),
         Index('ix_comments_sentiment', 'sentiment'),
+        Index('ix_comments_comment_id', 'comment_id'),
     )
 
 class UserSettings(Base):

@@ -4,7 +4,7 @@
       <h2>任务管理</h2>
       <el-button type="primary" @click="showUploadDialog = true">
         <el-icon><Plus /></el-icon>
-        新建任务
+        上传文件创建任务
       </el-button>
     </div>
 
@@ -12,7 +12,7 @@
       <el-col v-for="task in tasks" :key="task.id" :xs="24" :sm="12" :md="8" :lg="6">
         <el-card class="task-card" shadow="hover" @click="goToDetail(task.id)">
           <div class="task-status" :class="`status-${task.status}`">{{ statusMap[task.status] }}</div>
-          <h3 class="task-name">{{ task.task_name }}</h3>
+          <h3 class="task-name" :title="task.task_name">{{ task.task_name }}</h3>
           <p class="task-session">会话ID: {{ task.search_session_id }}</p>
           <div class="task-stats">
             <div class="stat-item"><span class="stat-label">总数</span><span class="stat-value">{{ task.total_count }}</span></div>
@@ -28,34 +28,49 @@
     <el-empty v-if="!loading && tasks.length === 0" description="暂无任务，请上传文件创建任务" />
 
     <el-dialog v-model="showUploadDialog" title="上传文件创建任务" width="500px">
-      <el-form :model="uploadForm" label-width="100px">
-        <el-form-item label="搜索关键词">
-          <el-input v-model="uploadForm.keyword" placeholder="请输入搜索关键词" />
-        </el-form-item>
-        <el-form-item label="会话ID">
-          <el-input v-model="uploadForm.sessionId" placeholder="请输入搜索会话ID" />
-        </el-form-item>
+      <el-alert
+        title="系统会自动从文件中提取搜索关键词和会话ID"
+        type="info"
+        :closable="false"
+        show-icon
+        style="margin-bottom: 16px"
+      />
+      <el-form label-width="80px">
         <el-form-item label="选择文件">
-          <el-upload ref="uploadRef" :auto-upload="false" :limit="1" accept=".csv,.json" :on-change="handleFileChange">
+          <el-upload
+            ref="uploadRef"
+            :auto-upload="false"
+            :limit="1"
+            accept=".csv,.json"
+            :on-change="handleFileChange"
+            :on-remove="handleFileRemove"
+          >
             <el-button type="primary">点击选择文件</el-button>
-            <template #tip><div class="el-upload__tip">支持 CSV 或 JSON 格式</div></template>
+            <template #tip>
+              <div class="el-upload__tip">
+                支持 CSV 或 JSON 格式<br>
+                文件需包含 note_source_keyword 和 search_session_id 字段
+              </div>
+            </template>
           </el-upload>
         </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="showUploadDialog = false">取消</el-button>
-        <el-button type="primary" :loading="uploading" @click="handleUpload">上传并分析</el-button>
+        <el-button type="primary" :loading="uploading" :disabled="!uploadForm.file" @click="handleUpload">
+          上传并分析
+        </el-button>
       </template>
     </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { Plus } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
-import { tasksApi } from '@/api/tasks'
+import client from '@/api/client'
 
 const router = useRouter()
 const showUploadDialog = ref(false)
@@ -64,47 +79,59 @@ const loading = ref(false)
 const uploadRef = ref()
 const tasks = ref([])
 
-const statusMap = { pending: '待处理', processing: '分析中', completed: '已完成', failed: '失败' }
+const statusMap = {
+  pending: '待处理',
+  processing: '分析中',
+  completed: '已完成',
+  failed: '失败'
+}
 
-const uploadForm = reactive({ keyword: '', sessionId: '', file: null })
+const uploadForm = ref({
+  file: null
+})
 
-function handleFileChange(file) { uploadForm.file = file.raw }
+function handleFileChange(file) {
+  uploadForm.value.file = file.raw
+}
+
+function handleFileRemove() {
+  uploadForm.value.file = null
+}
 
 async function handleUpload() {
-  if (!uploadForm.keyword || !uploadForm.sessionId || !uploadForm.file) {
-    ElMessage.warning('请填写完整信息并选择文件')
+  if (!uploadForm.value.file) {
+    ElMessage.warning('请选择文件')
     return
   }
+
   uploading.value = true
   try {
     const formData = new FormData()
-    formData.append('file', uploadForm.file)
-    formData.append('task_name', uploadForm.keyword)
-    formData.append('search_session_id', uploadForm.sessionId)
+    formData.append('file', uploadForm.value.file)
 
-    // TODO: 需要后端实现文件上传 API
-    // await client.post('/upload', formData)
-
-    // 先创建任务
-    await tasksApi.create({
-      task_name: uploadForm.keyword,
-      search_session_id: uploadForm.sessionId
+    await client.post('/upload', formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data'
+      }
     })
 
-    ElMessage.success('任务创建成功')
+    ElMessage.success('文件上传成功，任务正在分析中')
     showUploadDialog.value = false
-    uploadForm.keyword = ''
-    uploadForm.sessionId = ''
-    uploadForm.file = null
+    uploadForm.value.file = null
+    if (uploadRef.value) {
+      uploadRef.value.clearFiles()
+    }
     fetchTasks()
   } catch (error) {
-    ElMessage.error('操作失败')
+    ElMessage.error(error.response?.data?.detail || '上传失败')
   } finally {
     uploading.value = false
   }
 }
 
-function goToDetail(taskId) { router.push(`/tasks/${taskId}`) }
+function goToDetail(taskId) {
+  router.push(`/tasks/${taskId}`)
+}
 
 function formatDate(dateStr) {
   if (!dateStr) return ''
@@ -115,7 +142,7 @@ function formatDate(dateStr) {
 async function fetchTasks() {
   loading.value = true
   try {
-    tasks.value = await tasksApi.getList()
+    tasks.value = await client.get('/tasks')
   } catch (error) {
     console.error('获取任务列表失败', error)
   } finally {

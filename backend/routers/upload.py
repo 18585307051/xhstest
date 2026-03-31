@@ -1,62 +1,138 @@
 """
 文件上传路由
-支持CSV和JSON文件上传，自动创建任务并分析
+支持CSV和JSON文件上传，自动提取关键词和会话ID并创建任务分析
 """
 import os
 import csv
 import json
-from typing import Optional
-from fastapi import APIRouter, Depends, status, UploadFile, File, Form, BackgroundTasks
+from typing import Optional, Dict, Any
+from fastapi import APIRouter, Depends, status, UploadFile, File, BackgroundTasks
 from sqlalchemy.orm import Session
 from pathlib import Path
 
 from database import get_db
 from models import User, Task, Comment
-from schemas import UploadResponse, MessageResponse
+from schemas import UploadResponse, TaskResponse, MessageResponse
 from dependencies import get_current_user
 from config import settings
 
 router = APIRouter(prefix="/api/upload", tags=["文件上传"])
 
 
-def parse_csv_file(file_path: str) -> list:
-    """解析CSV文件"""
+def parse_csv_file(file_path: str) -> tuple:
+    """
+    解析CSV文件
+    返回: (评论列表, 搜索关键词, 搜索会话ID)
+    """
     comments = []
+    source_keyword = None
+    search_session_id = None
+
     with open(file_path, 'r', encoding='utf-8') as f:
         reader = csv.DictReader(f)
         for row in reader:
+            # 提取搜索关键词和会话ID（从第一条记录获取）
+            if source_keyword is None:
+                source_keyword = row.get('note_source_keyword') or row.get('source_keyword') or ''
+            if search_session_id is None:
+                search_session_id = row.get('search_session_id') or ''
+
             comments.append({
-                'note_id': row.get('note_id') or row.get('Note ID'),
-                'note_title': row.get('note_title') or row.get('Note Title'),
-                'note_desc': row.get('note_desc') or row.get('Note Desc'),
-                'comment_id': row.get('comment_id') or row.get('Comment ID'),
-                'comment_content': row.get('comment_content') or row.get('Comment Content'),
-                'comment_user_id': row.get('comment_user_id') or row.get('Comment User ID'),
-                'comment_nickname': row.get('comment_nickname') or row.get('Comment Nickname'),
-                'comment_like_count': int(row.get('comment_like_count') or row.get('Comment Like Count') or 0),
+                'note_id': row.get('note_id'),
+                'note_type': row.get('note_type'),
+                'note_title': row.get('note_title'),
+                'note_desc': row.get('note_desc'),
+                'note_video_url': row.get('note_video_url'),
+                'note_time': row.get('note_time'),
+                'note_user_id': row.get('note_user_id'),
+                'note_nickname': row.get('note_nickname'),
+                'note_liked_count': _safe_int(row.get('note_liked_count')),
+                'note_collected_count': _safe_int(row.get('note_collected_count')),
+                'note_comment_count': _safe_int(row.get('note_comment_count')),
+                'note_ip_location': row.get('note_ip_location'),
+                'note_image_list': row.get('note_image_list'),
+                'note_tag_list': row.get('note_tag_list'),
+                'note_url': row.get('note_url'),
+                'note_source_keyword': row.get('note_source_keyword') or row.get('source_keyword'),
+                'search_session_id': row.get('search_session_id'),
+                'comment_id': row.get('comment_id'),
+                'comment_create_time': row.get('comment_create_time'),
+                'comment_ip_location': row.get('comment_ip_location'),
+                'comment_content': row.get('comment_content'),
+                'comment_user_id': row.get('comment_user_id'),
+                'comment_nickname': row.get('comment_nickname'),
+                'comment_avatar': row.get('comment_avatar'),
+                'comment_sub_comment_count': _safe_int(row.get('comment_sub_comment_count')),
+                'comment_pictures': row.get('comment_pictures'),
+                'comment_parent_comment_id': row.get('comment_parent_comment_id'),
+                'comment_like_count': _safe_int(row.get('comment_like_count')),
             })
-    return comments
+
+    return comments, source_keyword, search_session_id
 
 
-def parse_json_file(file_path: str) -> list:
-    """解析JSON文件"""
+def parse_json_file(file_path: str) -> tuple:
+    """
+    解析JSON文件
+    返回: (评论列表, 搜索关键词, 搜索会话ID)
+    """
     with open(file_path, 'r', encoding='utf-8') as f:
         data = json.load(f)
 
     comments = []
+    source_keyword = None
+    search_session_id = None
+
     if isinstance(data, list):
         for row in data:
+            # 提取搜索关键词和会话ID
+            if source_keyword is None:
+                source_keyword = row.get('note_source_keyword') or ''
+            if search_session_id is None:
+                search_session_id = row.get('search_session_id') or ''
+
             comments.append({
                 'note_id': row.get('note_id'),
+                'note_type': row.get('note_type'),
                 'note_title': row.get('note_title'),
                 'note_desc': row.get('note_desc'),
+                'note_video_url': row.get('note_video_url'),
+                'note_time': row.get('note_time'),
+                'note_user_id': row.get('note_user_id'),
+                'note_nickname': row.get('note_nickname'),
+                'note_liked_count': _safe_int(row.get('note_liked_count')),
+                'note_collected_count': _safe_int(row.get('note_collected_count')),
+                'note_comment_count': _safe_int(row.get('note_comment_count')),
+                'note_ip_location': row.get('note_ip_location'),
+                'note_image_list': row.get('note_image_list'),
+                'note_tag_list': row.get('note_tag_list'),
+                'note_url': row.get('note_url'),
+                'note_source_keyword': row.get('note_source_keyword'),
+                'search_session_id': row.get('search_session_id'),
                 'comment_id': row.get('comment_id'),
+                'comment_create_time': row.get('comment_create_time'),
+                'comment_ip_location': row.get('comment_ip_location'),
                 'comment_content': row.get('comment_content'),
                 'comment_user_id': row.get('comment_user_id'),
                 'comment_nickname': row.get('comment_nickname'),
-                'comment_like_count': row.get('comment_like_count', 0),
+                'comment_avatar': row.get('comment_avatar'),
+                'comment_sub_comment_count': _safe_int(row.get('comment_sub_comment_count')),
+                'comment_pictures': row.get('comment_pictures'),
+                'comment_parent_comment_id': row.get('comment_parent_comment_id'),
+                'comment_like_count': _safe_int(row.get('comment_like_count')),
             })
-    return comments
+
+    return comments, source_keyword, search_session_id
+
+
+def _safe_int(value: Any) -> Optional[int]:
+    """安全转换为整数"""
+    if value is None or value == '':
+        return None
+    try:
+        return int(value)
+    except (ValueError, TypeError):
+        return None
 
 
 def analyze_comments(task_id: int, db: Session):
@@ -111,11 +187,9 @@ def analyze_comments(task_id: int, db: Session):
     db.commit()
 
 
-@router.post("", response_model=UploadResponse, status_code=status.HTTP_201_CREATED, summary="上传文件")
+@router.post("", response_model=TaskResponse, status_code=status.HTTP_201_CREATED, summary="上传文件创建任务")
 async def upload_file(
     file: UploadFile = File(...),
-    task_name: str = Form(...),
-    search_session_id: str = Form(...),
     background_tasks: BackgroundTasks = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
@@ -123,9 +197,13 @@ async def upload_file(
     """
     上传CSV或JSON文件创建任务
 
-    - **file**: CSV或JSON格式的评论数据文件
-    - **task_name**: 搜索关键词/任务名称
-    - **search_session_id**: 搜索会话ID
+    自动从文件中提取：
+    - note_source_keyword: 作为任务名称
+    - search_session_id: 作为搜索会话ID
+
+    支持的字段：
+    - 笔记字段: note_id, note_title, note_desc, note_type, note_liked_count 等
+    - 评论字段: comment_id, comment_content, comment_nickname, comment_like_count 等
     """
     # 检查文件类型
     if not file.filename.endswith(('.csv', '.json')):
@@ -134,28 +212,33 @@ async def upload_file(
 
     # 保存文件
     file_extension = os.path.splitext(file.filename)[1]
-    safe_filename = f"{current_user.id}_{search_session_id}_{file.filename}"
+    safe_filename = f"{current_user.id}_{int(1000000)}_{file.filename}"
     file_path = settings.upload_dir / safe_filename
 
+    content = await file.read()
     with open(file_path, 'wb') as f:
-        content = await file.read()
         f.write(content)
 
     # 解析文件
     if file_extension == '.csv':
-        comments_data = parse_csv_file(str(file_path))
+        comments_data, source_keyword, search_session_id = parse_csv_file(str(file_path))
     else:
-        comments_data = parse_json_file(str(file_path))
+        comments_data, source_keyword, search_session_id = parse_json_file(str(file_path))
 
     if not comments_data:
         from fastapi import HTTPException
         raise HTTPException(status_code=400, detail="文件中没有有效的评论数据")
 
+    # 使用提取的关键词作为任务名称，如果没有则用文件名
+    task_name = source_keyword or file.filename.replace('.csv', '').replace('.json', '')
+    # 使用提取的会话ID，如果没有则生成一个
+    session_id = search_session_id or f"session_{current_user.id}_{int(1000000)}"
+
     # 创建任务
     task = Task(
         user_id=current_user.id,
         task_name=task_name,
-        search_session_id=search_session_id,
+        search_session_id=session_id,
         file_name=file.filename,
         file_path=str(file_path),
         status='processing',
@@ -170,13 +253,31 @@ async def upload_file(
         comment = Comment(
             task_id=task.id,
             note_id=comment_data.get('note_id'),
+            note_type=comment_data.get('note_type'),
             note_title=comment_data.get('note_title'),
             note_desc=comment_data.get('note_desc'),
+            note_video_url=comment_data.get('note_video_url'),
+            note_time=comment_data.get('note_time'),
+            note_user_id=comment_data.get('note_user_id'),
+            note_nickname=comment_data.get('note_nickname'),
+            note_liked_count=comment_data.get('note_liked_count'),
+            note_collected_count=comment_data.get('note_collected_count'),
+            note_comment_count=comment_data.get('note_comment_count'),
+            note_ip_location=comment_data.get('note_ip_location'),
+            note_image_list=comment_data.get('note_image_list'),
+            note_tag_list=comment_data.get('note_tag_list'),
+            note_url=comment_data.get('note_url'),
             comment_id=comment_data.get('comment_id', ''),
             comment_content=comment_data.get('comment_content', ''),
+            comment_create_time=comment_data.get('comment_create_time'),
+            comment_ip_location=comment_data.get('comment_ip_location'),
             comment_user_id=comment_data.get('comment_user_id'),
             comment_nickname=comment_data.get('comment_nickname'),
-            comment_like_count=comment_data.get('comment_like_count', 0)
+            comment_avatar=comment_data.get('comment_avatar'),
+            comment_sub_comment_count=comment_data.get('comment_sub_comment_count'),
+            comment_pictures=comment_data.get('comment_pictures'),
+            comment_parent_comment_id=comment_data.get('comment_parent_comment_id'),
+            comment_like_count=comment_data.get('comment_like_count') or 0
         )
         db.add(comment)
 
@@ -186,8 +287,4 @@ async def upload_file(
     if background_tasks:
         background_tasks.add_task(analyze_comments, task.id, db)
 
-    return UploadResponse(
-        filename=file.filename,
-        file_path=str(file_path),
-        size=len(content)
-    )
+    return task
