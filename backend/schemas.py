@@ -2,9 +2,9 @@
 Pydantic模式定义
 用于API请求和响应的数据验证和序列化
 """
-from typing import Optional, List
+from typing import Optional, List, Literal
 from datetime import datetime
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, EmailStr
 
 
 # ==================== 用户相关 ====================
@@ -12,7 +12,7 @@ class UserCreate(BaseModel):
     """用户创建模式"""
     username: str = Field(..., min_length=3, max_length=50, description="用户名")
     password: str = Field(..., min_length=6, max_length=100, description="密码")
-    email: Optional[str] = Field(None, max_length=100, description="邮箱")
+    email: Optional[EmailStr] = Field(None, description="邮箱")
 
 
 class UserResponse(BaseModel):
@@ -62,7 +62,7 @@ class TaskResponse(BaseModel):
     search_session_id: str
     file_name: Optional[str] = None
     file_path: Optional[str] = None
-    status: str
+    status: Literal["pending", "processing", "completed", "failed"]
     total_count: int = 0
     positive_count: int = 0
     negative_count: int = 0
@@ -95,7 +95,7 @@ class CommentResponse(BaseModel):
     comment_nickname: Optional[str] = None
     comment_create_time: Optional[datetime] = None
     comment_like_count: Optional[int] = None
-    sentiment: Optional[str] = None
+    sentiment: Optional[Literal["positive", "negative", "neutral"]] = None
     keywords: Optional[str] = None
     created_at: Optional[datetime] = None
 
