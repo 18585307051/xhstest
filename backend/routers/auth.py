@@ -79,8 +79,17 @@ def login(login_data: LoginRequest, db: Session = Depends(get_db)) -> Dict[str, 
     # 查找用户
     user = db.query(User).filter(User.username == login_data.username).first()
 
+    # 防止时序攻击：总是执行密码验证
+    # 如果用户不存在，使用一个假的哈希值进行验证（耗时与真实验证相同）
+    if user:
+        password_valid = verify_password(login_data.password, user.password_hash)
+    else:
+        # 使用假的哈希值进行验证，防止通过响应时间判断用户是否存在
+        dummy_hash = hash_password("dummy_password_for_timing_attack_prevention")
+        password_valid = verify_password(login_data.password, dummy_hash)
+
     # 验证用户名和密码
-    if not user or not verify_password(login_data.password, user.password_hash):
+    if not user or not password_valid:
         from fastapi import HTTPException
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

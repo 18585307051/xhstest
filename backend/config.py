@@ -1,5 +1,6 @@
 from pydantic_settings import BaseSettings
 from pathlib import Path
+import secrets
 
 class Settings(BaseSettings):
     # 数据库配置
@@ -25,5 +26,15 @@ class Settings(BaseSettings):
 
     class Config:
         env_file = ".env"
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        # 验证JWT密钥不能为空
+        if not self.secret_key or self.secret_key.strip() == "":
+            raise ValueError(
+                "JWT_SECRET_KEY cannot be empty. "
+                "Please set a secure JWT_SECRET_KEY in your .env file or environment variables. "
+                "Generate one using: python -c 'import secrets; print(secrets.token_urlsafe(32))'"
+            )
 
 settings = Settings()
