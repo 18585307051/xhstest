@@ -104,6 +104,7 @@ class UserSettings(Base):
     id = Column(Integer, primary_key=True, autoincrement=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, unique=True)
     llm_model = Column(String(50), default="gemini-3-flash")
+    custom_model_name = Column(String(100))  # 自定义模型名称
     llm_base_url = Column(String(500), default="http://127.0.0.1:8045/v1")
     llm_api_key = Column(String(255))
     enable_sentiment = Column(Boolean, default=True)

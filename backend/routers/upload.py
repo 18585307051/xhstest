@@ -6,6 +6,7 @@ import os
 import csv
 import json
 from typing import Optional, Dict, Any
+from datetime import datetime
 from fastapi import APIRouter, Depends, status, UploadFile, File, BackgroundTasks
 from sqlalchemy.orm import Session
 from pathlib import Path
@@ -17,6 +18,33 @@ from dependencies import get_current_user
 from config import settings
 
 router = APIRouter(prefix="/api/upload", tags=["文件上传"])
+
+
+# 支持的日期时间格式
+DATETIME_FORMATS = [
+    '%Y-%m-%d %H:%M:%S',
+    '%Y-%m-%dT%H:%M:%S',
+    '%Y-%m-%d %H:%M:%S.%f',
+    '%Y-%m-%dT%H:%M:%S.%f',
+    '%Y-%m-%d',
+    '%Y/%m/%d %H:%M:%S',
+    '%Y/%m/%d',
+]
+
+
+def _safe_datetime(value: Any) -> Optional[datetime]:
+    """安全转换为datetime对象"""
+    if value is None or value == '':
+        return None
+    if isinstance(value, datetime):
+        return value
+    if isinstance(value, str):
+        for fmt in DATETIME_FORMATS:
+            try:
+                return datetime.strptime(value, fmt)
+            except ValueError:
+                continue
+    return None
 
 
 def parse_csv_file(file_path: str) -> tuple:
@@ -38,34 +66,35 @@ def parse_csv_file(file_path: str) -> tuple:
                 search_session_id = row.get('search_session_id') or ''
 
             comments.append({
-                'note_id': row.get('note_id'),
-                'note_type': row.get('note_type'),
-                'note_title': row.get('note_title'),
-                'note_desc': row.get('note_desc'),
-                'note_video_url': row.get('note_video_url'),
-                'note_time': row.get('note_time'),
-                'note_user_id': row.get('note_user_id'),
-                'note_nickname': row.get('note_nickname'),
+                'note_id': row.get('note_id') or None,
+                'note_type': row.get('note_type') or None,
+                'note_title': row.get('note_title') or None,
+                'note_desc': row.get('note_desc') or None,
+                'note_video_url': row.get('note_video_url') or None,
+                'note_time': _safe_datetime(row.get('note_time')),
+                'note_user_id': row.get('note_user_id') or None,
+                'note_nickname': row.get('note_nickname') or None,
                 'note_liked_count': _safe_int(row.get('note_liked_count')),
                 'note_collected_count': _safe_int(row.get('note_collected_count')),
                 'note_comment_count': _safe_int(row.get('note_comment_count')),
-                'note_ip_location': row.get('note_ip_location'),
-                'note_image_list': row.get('note_image_list'),
-                'note_tag_list': row.get('note_tag_list'),
-                'note_url': row.get('note_url'),
-                'note_source_keyword': row.get('note_source_keyword') or row.get('source_keyword'),
-                'search_session_id': row.get('search_session_id'),
-                'comment_id': row.get('comment_id'),
-                'comment_create_time': row.get('comment_create_time'),
-                'comment_ip_location': row.get('comment_ip_location'),
-                'comment_content': row.get('comment_content'),
-                'comment_user_id': row.get('comment_user_id'),
-                'comment_nickname': row.get('comment_nickname'),
-                'comment_avatar': row.get('comment_avatar'),
+                'note_share_count': _safe_int(row.get('note_share_count')),
+                'note_ip_location': row.get('note_ip_location') or None,
+                'note_image_list': row.get('note_image_list') or None,
+                'note_tag_list': row.get('note_tag_list') or None,
+                'note_url': row.get('note_url') or None,
+                'note_source_keyword': row.get('note_source_keyword') or row.get('source_keyword') or None,
+                'search_session_id': row.get('search_session_id') or None,
+                'comment_id': row.get('comment_id') or None,
+                'comment_create_time': _safe_datetime(row.get('comment_create_time')),
+                'comment_ip_location': row.get('comment_ip_location') or None,
+                'comment_content': row.get('comment_content') or '',
+                'comment_user_id': row.get('comment_user_id') or None,
+                'comment_nickname': row.get('comment_nickname') or None,
+                'comment_avatar': row.get('comment_avatar') or None,
                 'comment_sub_comment_count': _safe_int(row.get('comment_sub_comment_count')),
-                'comment_pictures': row.get('comment_pictures'),
-                'comment_parent_comment_id': row.get('comment_parent_comment_id'),
-                'comment_like_count': _safe_int(row.get('comment_like_count')),
+                'comment_pictures': row.get('comment_pictures') or None,
+                'comment_parent_comment_id': row.get('comment_parent_comment_id') or None,
+                'comment_like_count': _safe_int(row.get('comment_like_count')) or 0,
             })
 
     return comments, source_keyword, search_session_id
@@ -92,34 +121,35 @@ def parse_json_file(file_path: str) -> tuple:
                 search_session_id = row.get('search_session_id') or ''
 
             comments.append({
-                'note_id': row.get('note_id'),
-                'note_type': row.get('note_type'),
-                'note_title': row.get('note_title'),
-                'note_desc': row.get('note_desc'),
-                'note_video_url': row.get('note_video_url'),
-                'note_time': row.get('note_time'),
-                'note_user_id': row.get('note_user_id'),
-                'note_nickname': row.get('note_nickname'),
+                'note_id': row.get('note_id') or None,
+                'note_type': row.get('note_type') or None,
+                'note_title': row.get('note_title') or None,
+                'note_desc': row.get('note_desc') or None,
+                'note_video_url': row.get('note_video_url') or None,
+                'note_time': _safe_datetime(row.get('note_time')),
+                'note_user_id': row.get('note_user_id') or None,
+                'note_nickname': row.get('note_nickname') or None,
                 'note_liked_count': _safe_int(row.get('note_liked_count')),
                 'note_collected_count': _safe_int(row.get('note_collected_count')),
                 'note_comment_count': _safe_int(row.get('note_comment_count')),
-                'note_ip_location': row.get('note_ip_location'),
-                'note_image_list': row.get('note_image_list'),
-                'note_tag_list': row.get('note_tag_list'),
-                'note_url': row.get('note_url'),
-                'note_source_keyword': row.get('note_source_keyword'),
-                'search_session_id': row.get('search_session_id'),
-                'comment_id': row.get('comment_id'),
-                'comment_create_time': row.get('comment_create_time'),
-                'comment_ip_location': row.get('comment_ip_location'),
-                'comment_content': row.get('comment_content'),
-                'comment_user_id': row.get('comment_user_id'),
-                'comment_nickname': row.get('comment_nickname'),
-                'comment_avatar': row.get('comment_avatar'),
+                'note_share_count': _safe_int(row.get('note_share_count')),
+                'note_ip_location': row.get('note_ip_location') or None,
+                'note_image_list': row.get('note_image_list') or None,
+                'note_tag_list': row.get('note_tag_list') or None,
+                'note_url': row.get('note_url') or None,
+                'note_source_keyword': row.get('note_source_keyword') or None,
+                'search_session_id': row.get('search_session_id') or None,
+                'comment_id': row.get('comment_id') or None,
+                'comment_create_time': _safe_datetime(row.get('comment_create_time')),
+                'comment_ip_location': row.get('comment_ip_location') or None,
+                'comment_content': row.get('comment_content') or '',
+                'comment_user_id': row.get('comment_user_id') or None,
+                'comment_nickname': row.get('comment_nickname') or None,
+                'comment_avatar': row.get('comment_avatar') or None,
                 'comment_sub_comment_count': _safe_int(row.get('comment_sub_comment_count')),
-                'comment_pictures': row.get('comment_pictures'),
-                'comment_parent_comment_id': row.get('comment_parent_comment_id'),
-                'comment_like_count': _safe_int(row.get('comment_like_count')),
+                'comment_pictures': row.get('comment_pictures') or None,
+                'comment_parent_comment_id': row.get('comment_parent_comment_id') or None,
+                'comment_like_count': _safe_int(row.get('comment_like_count')) or 0,
             })
 
     return comments, source_keyword, search_session_id
@@ -234,6 +264,22 @@ async def upload_file(
     # 使用提取的会话ID，如果没有则生成一个
     session_id = search_session_id or f"session_{current_user.id}_{int(1000000)}"
 
+    # 检查是否已存在相同会话ID的任务（防止重复上传）
+    print(f"[DEBUG] Checking duplicate: user_id={current_user.id}, session_id={session_id}")
+    existing_task = db.query(Task).filter(
+        Task.user_id == current_user.id,
+        Task.search_session_id == session_id
+    ).first()
+    print(f"[DEBUG] Existing task found: {existing_task}")
+    if existing_task:
+        # 删除已保存的文件
+        os.remove(file_path)
+        from fastapi import HTTPException
+        raise HTTPException(
+            status_code=409,
+            detail=f"已存在相同会话ID的任务: {existing_task.task_name} (创建于 {existing_task.created_at.strftime('%Y-%m-%d %H:%M:%S')})"
+        )
+
     # 创建任务
     task = Task(
         user_id=current_user.id,
@@ -260,15 +306,19 @@ async def upload_file(
             note_time=comment_data.get('note_time'),
             note_user_id=comment_data.get('note_user_id'),
             note_nickname=comment_data.get('note_nickname'),
+            note_avatar=comment_data.get('note_avatar'),
             note_liked_count=comment_data.get('note_liked_count'),
             note_collected_count=comment_data.get('note_collected_count'),
             note_comment_count=comment_data.get('note_comment_count'),
+            note_share_count=comment_data.get('note_share_count'),
             note_ip_location=comment_data.get('note_ip_location'),
             note_image_list=comment_data.get('note_image_list'),
             note_tag_list=comment_data.get('note_tag_list'),
             note_url=comment_data.get('note_url'),
-            comment_id=comment_data.get('comment_id', ''),
-            comment_content=comment_data.get('comment_content', ''),
+            note_source_keyword=comment_data.get('note_source_keyword'),
+            search_session_id=comment_data.get('search_session_id'),
+            comment_id=comment_data.get('comment_id'),
+            comment_content=comment_data.get('comment_content'),
             comment_create_time=comment_data.get('comment_create_time'),
             comment_ip_location=comment_data.get('comment_ip_location'),
             comment_user_id=comment_data.get('comment_user_id'),

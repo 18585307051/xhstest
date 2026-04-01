@@ -17,7 +17,7 @@ export const settingsApi = {
   },
 
   // 测试LLM连接
-  testLLM() {
-    return client.post('/settings/test-llm')
+  testLLM(data) {
+    return client.post('/settings/test-llm', data)
   }
 }

@@ -147,6 +147,7 @@ class KeywordsResponse(BaseModel):
 class SettingsCreate(BaseModel):
     """设置创建模式"""
     llm_model: Optional[str] = Field(None, max_length=50, description="LLM模型")
+    custom_model_name: Optional[str] = Field(None, max_length=100, description="自定义模型名称")
     llm_base_url: Optional[str] = Field(None, max_length=500, description="LLM基础URL")
     llm_api_key: Optional[str] = Field(None, max_length=255, description="LLM API密钥")
     enable_sentiment: Optional[bool] = Field(None, description="是否启用情感分析")
@@ -155,9 +156,18 @@ class SettingsCreate(BaseModel):
 class SettingsUpdate(BaseModel):
     """设置更新模式"""
     llm_model: Optional[str] = Field(None, max_length=50, description="LLM模型")
+    custom_model_name: Optional[str] = Field(None, max_length=100, description="自定义模型名称")
     llm_base_url: Optional[str] = Field(None, max_length=500, description="LLM基础URL")
     llm_api_key: Optional[str] = Field(None, max_length=255, description="LLM API密钥")
     enable_sentiment: Optional[bool] = Field(None, description="是否启用情感分析")
+
+    @field_validator('custom_model_name', mode='before')
+    @classmethod
+    def preserve_custom_model_name(cls, v):
+        """保留自定义模型名称，包括空字符串"""
+        if v == "":
+            return ""  # 保留空字符串，不转换为 None
+        return v
 
 
 class SettingsResponse(BaseModel):
@@ -167,6 +177,7 @@ class SettingsResponse(BaseModel):
     id: int
     user_id: int
     llm_model: str
+    custom_model_name: Optional[str] = None
     llm_base_url: str
     llm_api_key: Optional[str] = None
     enable_sentiment: bool
@@ -186,3 +197,11 @@ class MessageResponse(BaseModel):
     """消息响应模式"""
     message: str = Field(..., description="消息内容")
     success: bool = Field(default=True, description="是否成功")
+
+
+class TestLLMRequest(BaseModel):
+    """LLM测试请求模式"""
+    llm_model: str = Field(..., description="LLM模型")
+    custom_model_name: Optional[str] = Field(None, description="自定义模型名称")
+    llm_base_url: str = Field(..., description="LLM基础URL")
+    llm_api_key: str = Field(..., description="LLM API密钥")

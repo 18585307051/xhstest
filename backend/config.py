@@ -4,7 +4,7 @@ import secrets
 
 class Settings(BaseSettings):
     # 数据库配置
-    database_url: str = "sqlite:///./data.db"
+    database_url: str = "sqlite:///./app_new.db"
 
     # JWT配置
     secret_key: str = ""

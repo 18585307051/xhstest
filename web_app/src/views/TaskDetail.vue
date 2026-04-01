@@ -102,6 +102,16 @@
       <template #header><span>评论列表</span></template>
       <el-table :data="comments" stripe max-height="400">
         <el-table-column prop="comment_content" label="评论内容" min-width="200" show-overflow-tooltip />
+        <el-table-column prop="keywords" label="关键词" width="180">
+          <template #default="{ row }">
+            <div v-if="row.keywords" class="keywords-cell">
+              <el-tag v-for="keyword in row.keywords.split(',').slice(0, 5)" :key="keyword" size="small" type="info" style="margin: 2px;">
+                {{ keyword }}
+              </el-tag>
+            </div>
+            <span v-else class="no-keywords">-</span>
+          </template>
+        </el-table-column>
         <el-table-column prop="sentiment" label="情感" width="80">
           <template #default="{ row }">
             <el-tag v-if="row.sentiment === 'positive'" type="success" size="small">好评</el-tag>
@@ -215,27 +225,226 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.task-detail { padding: 20px; }
-.page-header { display: flex; align-items: center; gap: 8px; margin-bottom: 20px; }
-.page-header h2 { margin: 0; }
+/* 高级渐变背景 */
+.task-detail {
+  padding: 20px;
+  min-height: 100vh;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 25%, #f093fb 50%, #4facfe 75%, #00f2fe 100%);
+  background-size: 400% 400%;
+  animation: gradientShift 15s ease infinite;
+  color: #1a1a1a;
+}
+
+@keyframes gradientShift {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+/* 页面标题 */
+.page-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+.page-header h2 {
+  margin: 0;
+  color: #fff;
+  font-weight: 700;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+}
+.page-header :deep(.el-button) {
+  color: #fff;
+}
+
+/* 统计卡片区域 */
 .stats-row { margin-bottom: 16px; }
-.stat-card { display: flex; align-items: center; gap: 16px; }
-.stat-card.total { border-left: 4px solid #409eff; }
-.stat-card.positive { border-left: 4px solid #67c23a; }
-.stat-card.negative { border-left: 4px solid #f56c6c; }
-.stat-card.neutral { border-left: 4px solid #909399; }
-.stat-icon { display: flex; align-items: center; justify-content: center; width: 50px; height: 50px; border-radius: 50%; background-color: #f0f2f5; }
-.stat-card.positive .stat-icon { background-color: #f0f9ff; color: #67c23a; }
-.stat-card.negative .stat-icon { background-color: #fef0f0; color: #f56c6c; }
-.stat-card.neutral .stat-icon { background-color: #f4f4f5; color: #909399; }
+.stat-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  border-radius: 20px;
+  box-shadow: 0 8px 32px rgba(31, 38, 135, 0.15);
+  transition: all 0.3s ease;
+  overflow: hidden;
+  position: relative;
+}
+.stat-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+}
+.stat-card:hover {
+  transform: translateY(-5px);
+  box-shadow: 0 12px 40px rgba(31, 38, 135, 0.25);
+}
+
+.stat-card.total::before {
+  background: linear-gradient(90deg, #667eea, #764ba2);
+}
+.stat-card.positive::before {
+  background: linear-gradient(90deg, #11998e, #38ef7d);
+}
+.stat-card.negative::before {
+  background: linear-gradient(90deg, #eb3349, #f45c43);
+}
+.stat-card.neutral::before {
+  background: linear-gradient(90deg, #bdc3c7, #2c3e50);
+}
+
+/* 统计图标 */
+.stat-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(255,255,255,0.3), rgba(255,255,255,0.1));
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+}
+.stat-card.total .stat-icon {
+  background: linear-gradient(135deg, #667eea, #764ba2);
+  color: white;
+  box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+}
+.stat-card.positive .stat-icon {
+  background: linear-gradient(135deg, #11998e, #38ef7d);
+  color: white;
+  box-shadow: 0 4px 15px rgba(56, 239, 125, 0.4);
+}
+.stat-card.negative .stat-icon {
+  background: linear-gradient(135deg, #eb3349, #f45c43);
+  color: white;
+  box-shadow: 0 4px 15px rgba(235, 51, 73, 0.4);
+}
+.stat-card.neutral .stat-icon {
+  background: linear-gradient(135deg, #bdc3c7, #2c3e50);
+  color: white;
+  box-shadow: 0 4px 15px rgba(44, 62, 80, 0.4);
+}
+
 .stat-content { flex: 1; }
-.stat-value { font-size: 24px; font-weight: 500; }
-.stat-label { color: #909399; font-size: 14px; }
+.stat-value {
+  font-size: 28px;
+  font-weight: 700;
+  color: #1a1a1a;
+}
+.stat-label {
+  color: #4a5568;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.5px;
+}
+
+/* 词云区域 */
 .cloud-row { margin-bottom: 16px; }
-.word-cloud { min-height: 200px; display: flex; flex-wrap: wrap; gap: 8px; align-content: flex-start; justify-content: center; padding: 16px 0; }
-.word-tag { cursor: pointer; transition: transform 0.2s; }
-.word-tag:hover { transform: scale(1.1); }
+.cloud-row :deep(.el-card) {
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  border-radius: 20px;
+  box-shadow: 0 8px 32px rgba(31, 38, 135, 0.1);
+}
+.cloud-row :deep(.el-card__header) {
+  border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+  font-weight: 600;
+  color: #1a1a1a;
+}
+
+.word-cloud {
+  min-height: 200px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-content: flex-start;
+  justify-content: center;
+  padding: 16px 0;
+}
+.word-tag {
+  cursor: pointer;
+  transition: all 0.3s ease;
+  border-radius: 20px;
+  padding: 6px 14px;
+  font-weight: 500;
+}
+.word-tag:hover {
+  transform: scale(1.15) translateY(-2px);
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+}
+
+/* 关键词表格 */
 .keywords-table, .comments-table { margin-bottom: 16px; }
-.table-header { display: flex; justify-content: space-between; align-items: center; }
-.pagination { display: flex; justify-content: center; margin-top: 16px; }
+.keywords-table :deep(.el-card),
+.comments-table :deep(.el-card) {
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  border-radius: 20px;
+  box-shadow: 0 8px 32px rgba(31, 38, 135, 0.1);
+}
+.keywords-table :deep(.el-card__header),
+.comments-table :deep(.el-card__header) {
+  border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+}
+.table-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.table-header span {
+  font-weight: 600;
+  color: #1a1a1a;
+}
+
+/* 表格样式优化 */
+:deep(.el-table) {
+  background: transparent !important;
+  color: #1a1a1a;
+}
+:deep(.el-table__body tr) {
+  background: rgba(255, 255, 255, 0.6) !important;
+  color: #1a1a1a;
+}
+:deep(.el-table__body tr:hover > td) {
+  background: rgba(102, 126, 234, 0.15) !important;
+}
+:deep(.el-table td) {
+  color: #1a1a1a !important;
+}
+:deep(.el-table th) {
+  background: rgba(102, 126, 234, 0.15) !important;
+  color: #1a1a1a !important;
+  font-weight: 600;
+}
+
+/* 分页 */
+.pagination {
+  display: flex;
+  justify-content: center;
+  margin-top: 16px;
+}
+
+/* 关键词单元格 */
+.keywords-cell {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.no-keywords { color: #ccc; }
+
+/* Tag 样式优化 */
+:deep(.el-tag) {
+  border-radius: 20px;
+  padding: 4px 12px;
+  font-weight: 500;
+}
 </style>

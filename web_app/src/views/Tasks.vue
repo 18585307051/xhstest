@@ -156,25 +156,135 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.tasks-page { padding: 20px; }
-.page-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
-.page-header h2 { margin: 0; }
-.task-card { margin-bottom: 16px; cursor: pointer; transition: transform 0.2s; }
-.task-card:hover { transform: translateY(-2px); }
-.task-status { position: absolute; top: 10px; right: 10px; padding: 4px 8px; border-radius: 4px; font-size: 12px; }
-.status-pending { background-color: #f0f0f0; color: #606266; }
-.status-processing { background-color: #e6f7ff; color: #1890ff; }
-.status-completed { background-color: #f6ffed; color: #52c41a; }
-.status-failed { background-color: #fff1f0; color: #ff4d4f; }
-.task-name { font-size: 16px; margin: 0 0 8px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.task-session { color: #909399; font-size: 12px; margin: 0 0 12px 0; }
-.task-stats { display: flex; justify-content: space-between; margin-bottom: 12px; padding: 8px 0; border-top: 1px solid #f0f0f0; border-bottom: 1px solid #f0f0f0; }
+/* 高级渐变背景 */
+.tasks-page {
+  padding: 20px;
+  min-height: 100vh;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 25%, #f093fb 50%, #4facfe 75%, #00f2fe 100%);
+  background-size: 400% 400%;
+  animation: gradientShift 15s ease infinite;
+  color: #1a1a1a;
+}
+
+@keyframes gradientShift {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+.page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+}
+.page-header h2 {
+  margin: 0;
+  color: #fff;
+  font-weight: 700;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+}
+.page-header :deep(.el-button) {
+  background: linear-gradient(135deg, #667eea, #764ba2);
+  border: none;
+  box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+  color: #fff;
+}
+
+.task-card {
+  margin-bottom: 16px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  border-radius: 20px;
+  box-shadow: 0 8px 32px rgba(31, 38, 135, 0.15);
+}
+.task-card:hover {
+  transform: translateY(-8px) scale(1.02);
+  box-shadow: 0 15px 45px rgba(31, 38, 135, 0.25);
+}
+
+.task-status {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  padding: 6px 12px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+  backdrop-filter: blur(10px);
+}
+.status-pending {
+  background: linear-gradient(135deg, #bdc3c7, #95a5a6);
+  color: white;
+}
+.status-processing {
+  background: linear-gradient(135deg, #667eea, #764ba2);
+  color: white;
+  animation: pulse 2s ease-in-out infinite;
+}
+.status-completed {
+  background: linear-gradient(135deg, #11998e, #38ef7d);
+  color: white;
+}
+.status-failed {
+  background: linear-gradient(135deg, #eb3349, #f45c43);
+  color: white;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.8; }
+}
+
+.task-name {
+  font-size: 18px;
+  font-weight: 600;
+  margin: 0 0 8px 0;
+  color: #1a1a1a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.task-session {
+  color: #4a5568;
+  font-size: 12px;
+  margin: 0 0 12px 0;
+}
+.task-stats {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  padding: 12px 0;
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
 .stat-item { text-align: center; flex: 1; }
-.stat-label { display: block; font-size: 12px; color: #909399; }
-.stat-value { display: block; font-size: 18px; font-weight: 500; }
-.stat-item.positive .stat-value { color: #67c23a; }
-.stat-item.negative .stat-value { color: #f56c6c; }
-.stat-item.neutral .stat-value { color: #909399; }
-.task-time { color: #909399; font-size: 12px; }
+.stat-label {
+  display: block;
+  font-size: 11px;
+  color: #4a5568;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+.stat-value {
+  display: block;
+  font-size: 22px;
+  font-weight: 700;
+  color: #1a1a1a;
+}
+.stat-item.positive .stat-value {
+  color: #11998e;
+}
+.stat-item.negative .stat-value {
+  color: #eb3349;
+}
+.stat-item.neutral .stat-value {
+  color: #2c3e50;
+}
+.task-time { color: #718096; font-size: 12px; }
 :deep(.el-card__body) { position: relative; }
 </style>
