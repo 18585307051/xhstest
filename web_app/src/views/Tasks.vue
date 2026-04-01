@@ -10,17 +10,24 @@
 
     <el-row :gutter="16">
       <el-col v-for="task in tasks" :key="task.id" :xs="24" :sm="12" :md="8" :lg="6">
-        <el-card class="task-card" shadow="hover" @click="goToDetail(task.id)">
+        <el-card class="task-card" shadow="hover">
           <div class="task-status" :class="`status-${task.status}`">{{ statusMap[task.status] }}</div>
-          <h3 class="task-name" :title="task.task_name">{{ task.task_name }}</h3>
-          <p class="task-session">会话ID: {{ task.search_session_id }}</p>
-          <div class="task-stats">
-            <div class="stat-item"><span class="stat-label">总数</span><span class="stat-value">{{ task.total_count }}</span></div>
-            <div class="stat-item positive"><span class="stat-label">好评</span><span class="stat-value">{{ task.positive_count }}</span></div>
-            <div class="stat-item negative"><span class="stat-label">差评</span><span class="stat-value">{{ task.negative_count }}</span></div>
-            <div class="stat-item neutral"><span class="stat-label">中性</span><span class="stat-value">{{ task.neutral_count }}</span></div>
+          <div class="task-card-content" @click="goToDetail(task.id)">
+            <h3 class="task-name" :title="task.task_name">{{ task.task_name }}</h3>
+            <p class="task-session">会话ID: {{ task.search_session_id }}</p>
+            <div class="task-stats">
+              <div class="stat-item"><span class="stat-label">总数</span><span class="stat-value">{{ task.total_count }}</span></div>
+              <div class="stat-item positive"><span class="stat-label">好评</span><span class="stat-value">{{ task.positive_count }}</span></div>
+              <div class="stat-item negative"><span class="stat-label">差评</span><span class="stat-value">{{ task.negative_count }}</span></div>
+              <div class="stat-item neutral"><span class="stat-label">中性</span><span class="stat-value">{{ task.neutral_count }}</span></div>
+            </div>
+            <div class="task-time">{{ formatDate(task.created_at) }}</div>
           </div>
-          <div class="task-time">{{ formatDate(task.created_at) }}</div>
+          <div class="task-actions">
+            <el-button type="danger" size="small" :icon="Delete" @click.stop="handleDelete(task)" :loading="task.deleting">
+              删除
+            </el-button>
+          </div>
         </el-card>
       </el-col>
     </el-row>
@@ -68,8 +75,8 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { Plus } from '@element-plus/icons-vue'
-import { ElMessage } from 'element-plus'
+import { Plus, Delete } from '@element-plus/icons-vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import client from '@/api/client'
 
 const router = useRouter()
@@ -133,6 +140,32 @@ function goToDetail(taskId) {
   router.push(`/tasks/${taskId}`)
 }
 
+async function handleDelete(task) {
+  try {
+    await ElMessageBox.confirm(
+      `确定要删除任务"${task.task_name}"吗？此操作不可恢复。`,
+      '删除确认',
+      {
+        confirmButtonText: '确定删除',
+        cancelButtonText: '取消',
+        type: 'warning',
+        confirmButtonClass: 'el-button--danger'
+      }
+    )
+
+    task.deleting = true
+    await client.delete(`/tasks/${task.id}`)
+    ElMessage.success('任务已删除')
+    fetchTasks()
+  } catch (error) {
+    if (error !== 'cancel') {
+      ElMessage.error(error.response?.data?.detail || '删除失败')
+    }
+  } finally {
+    task.deleting = false
+  }
+}
+
 function formatDate(dateStr) {
   if (!dateStr) return ''
   const date = new Date(dateStr)
@@ -193,7 +226,6 @@ onMounted(() => {
 
 .task-card {
   margin-bottom: 16px;
-  cursor: pointer;
   transition: all 0.3s ease;
   background: rgba(255, 255, 255, 0.85);
   backdrop-filter: blur(20px);
@@ -204,6 +236,21 @@ onMounted(() => {
 .task-card:hover {
   transform: translateY(-8px) scale(1.02);
   box-shadow: 0 15px 45px rgba(31, 38, 135, 0.25);
+}
+
+.task-card-content {
+  cursor: pointer;
+}
+
+.task-actions {
+  display: flex;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+}
+.task-actions .el-button {
+  flex: 1;
+  border-radius: 12px;
 }
 
 .task-status {
