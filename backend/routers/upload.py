@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from pathlib import Path
 
 from database import get_db
-from models import User, Task, Comment
+from models import User, Task, Comment, UserSettings
 from schemas import UploadResponse, TaskResponse, MessageResponse
 from dependencies import get_current_user
 from config import settings
@@ -227,6 +227,43 @@ def analyze_comments(task_id: int, db: Session):
         task_logger = setup_upload_logger()
 
     task_logger.info(f"[任务分析] 开始分析任务: task_id={task_id}")
+
+    # 获取任务和用户设置
+    task = db.query(Task).filter(Task.id == task_id).first()
+    if not task:
+        task_logger.error(f"[任务分析] 任务不存在: task_id={task_id}")
+        return
+
+    user_settings = db.query(UserSettings).filter(UserSettings.user_id == task.user_id).first()
+
+    # 判断是否启用情感分析
+    enable_sentiment = user_settings.enable_sentiment if user_settings else False
+    task_logger.info(f"[任务分析] 情感分析开关: {'开启' if enable_sentiment else '关闭'}")
+
+    # 如果启用情感分析，初始化LLM分析器
+    analyzer = None
+    if enable_sentiment and user_settings and user_settings.llm_api_key:
+        try:
+            # ���入CommentAnalyzer
+            import sys
+            sys.path.insert(0, str(Path(__file__).parent.parent.parent))
+            from comment_analyzer_v2 import CommentAnalyzer
+
+            # 确定使用的模型
+            model = user_settings.llm_model
+            if user_settings.llm_model == "custom" and user_settings.custom_model_name:
+                model = user_settings.custom_model_name
+
+            analyzer = CommentAnalyzer(
+                base_url=user_settings.llm_base_url,
+                api_key=user_settings.llm_api_key,
+                model=model
+            )
+            task_logger.info(f"[任务分析] LLM分析器已初始化, 模型: {model}")
+        except Exception as e:
+            task_logger.error(f"[任务分析] LLM分析器初始化失败: {e}")
+            enable_sentiment = False
+
     import jieba
     jieba.setLogLevel(jieba.logging.INFO)
 
@@ -239,6 +276,7 @@ def analyze_comments(task_id: int, db: Session):
     positive_count = 0
     negative_count = 0
     neutral_count = 0
+    unclassified_count = 0
     keywords_extracted = 0
 
     for idx, comment in enumerate(comments, 1):
@@ -252,38 +290,51 @@ def analyze_comments(task_id: int, db: Session):
             else:
                 comment.keywords = None
 
-        # 简单情感分析（基于关键词）
-        positive_words = {'好', '棒', '喜欢', '爱', '推荐', '值得', '满意', '不错', '优秀', '赞'}
-        negative_words = {'差', '不好', '失望', '不推荐', '后悔', '差劲', '糟糕', '垃圾', '坑', '骗'}
+        # 情感分析
+        if enable_sentiment and analyzer and comment.comment_content:
+            try:
+                sentiment_result, _ = analyzer.analyze_sentiment(comment.comment_content)
 
-        if comment.comment_content:
-            content = comment.comment_content
-            pos_score = sum(1 for w in positive_words if w in content)
-            neg_score = sum(1 for w in negative_words if w in content)
-
-            if pos_score > neg_score:
-                comment.sentiment = 'positive'
-                positive_count += 1
-            elif neg_score > pos_score:
-                comment.sentiment = 'negative'
-                negative_count += 1
-            else:
-                comment.sentiment = 'neutral'
-                neutral_count += 1
+                # 映射情感结果到数据库格式
+                if '好评' in sentiment_result:
+                    comment.sentiment = 'positive'
+                    positive_count += 1
+                elif '差评' in sentiment_result:
+                    comment.sentiment = 'negative'
+                    negative_count += 1
+                elif '中性' in sentiment_result:
+                    comment.sentiment = 'neutral'
+                    neutral_count += 1
+                else:
+                    comment.sentiment = None
+                    unclassified_count += 1
+            except Exception as e:
+                task_logger.error(f"[任务分析] 评论 {comment.id} 情感分析失败: {e}")
+                comment.sentiment = None
+                unclassified_count += 1
+        else:
+            # 未启用情感分析或分析器不可用，标记为未分类
+            comment.sentiment = None
+            unclassified_count += 1
 
         # 每处理100条日志记录一次进度
         if idx % 100 == 0:
             task_logger.info(f"[任务分析] 进度: {idx}/{len(comments)} ({idx*100//len(comments)}%)")
 
+    # 记录100%完成
+    task_logger.info(f"[任务分析] 进度: {len(comments)}/{len(comments)} (100%)")
+    # 强制刷新日志
+    for handler in task_logger.handlers:
+        handler.flush()
+
     # 更新任务统计
-    task = db.query(Task).filter(Task.id == task_id).first()
     if task:
         task.total_count = len(comments)
         task.positive_count = positive_count
         task.negative_count = negative_count
         task.neutral_count = neutral_count
         task.status = 'completed'
-        task_logger.info(f"[任务分析] 任务完成: 总数={len(comments)}, 好评={positive_count}, 差评={negative_count}, 中性={neutral_count}, 提取关键词={keywords_extracted}")
+        task_logger.info(f"[任务分析] 任务完成: 总数={len(comments)}, 好评={positive_count}, 差评={negative_count}, 中性={neutral_count}, 未分类={unclassified_count}, 提取关键词={keywords_extracted}")
 
     db.commit()
     task_logger.info(f"[任务分���] 任务 {task_id} 分析结果已保存到数据库")

@@ -88,8 +88,6 @@ def update_settings(
     current_user: User = Depends(get_current_user)
 ) -> UserSettings:
     """更新用户设置"""
-    print(f"[API DEBUG] Received: custom_model_name={repr(settings_data.custom_model_name)}")
-
     settings = db.query(UserSettings).filter(
         UserSettings.user_id == current_user.id
     ).first()
@@ -101,7 +99,6 @@ def update_settings(
     if settings_data.llm_model is not None:
         settings.llm_model = settings_data.llm_model
     if settings_data.custom_model_name is not None:
-        print(f"[API DEBUG] Setting custom_model_name to: {repr(settings_data.custom_model_name)}")
         settings.custom_model_name = settings_data.custom_model_name
     if settings_data.llm_base_url is not None:
         settings.llm_base_url = settings_data.llm_base_url
@@ -110,10 +107,8 @@ def update_settings(
     if settings_data.enable_sentiment is not None:
         settings.enable_sentiment = settings_data.enable_sentiment
 
-    print(f"[API DEBUG] Before commit: custom_model_name={repr(settings.custom_model_name)}")
     db.commit()
     db.refresh(settings)
-    print(f"[API DEBUG] After commit: custom_model_name={repr(settings.custom_model_name)}")
     return settings
 
 
